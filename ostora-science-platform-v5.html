@@ -1,0 +1,1155 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>منصة الأسطورة — العلوم المتكاملة</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Cairo', sans-serif;
+      background-color: #020617;
+      color: #f1f5f9;
+    }
+    @keyframes spin360 {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    .planet-spin {
+      animation: spin360 4.2s linear infinite;
+    }
+    @keyframes progressBar {
+      0% { width: 0%; }
+      100% { width: 100%; }
+    }
+    .intro-progress {
+      animation: progressBar 4.2s linear forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-4 w-full max-w-md hidden">
+    <div id="toast-box" class="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border shadow-2xl backdrop-blur-md text-xs font-bold bg-slate-900/95 border-amber-500/40 text-amber-200">
+      <div class="flex items-center gap-2">
+        <i id="toast-icon" data-lucide="sparkles" class="w-4 h-4 text-amber-400 shrink-0"></i>
+        <span id="toast-text"></span>
+      </div>
+      <button type="button" onclick="hideToast()" class="text-slate-400 hover:text-white cursor-pointer">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- Main App Container -->
+  <div id="app" class="flex-1 flex flex-col justify-between"></div>
+
+  <!-- Global Footer -->
+  <footer class="py-4 px-6 text-center text-xs text-slate-400 border-t border-slate-900 bg-slate-950">
+    منصة <span class="text-amber-400 font-bold">الأسطورة</span> لمادة
+    <span class="text-cyan-300 font-bold">العلوم المتكاملة</span> • تقديم وإشراف:
+    <span class="text-slate-200 font-bold">م. / أستاذ كيميائي محمود فكري</span>
+  </footer>
+
+  <script>
+    const INSTRUCTOR_NAME = 'م. / أستاذ كيميائي محمود فكري';
+    const INITIAL_MORNING_QUOTE = `صباح العلوم المتكاملة والإبداع مع ${INSTRUCTOR_NAME}! "كل تجربة تبدأ بسؤال، وكل سؤال يفتح باباً لفهم الكون والأرض."`;
+
+    const SIX_GRADES = [
+      { key: 'prep1', label: 'الأول الإعدادي', defaultCode: 'OST-PREP1' },
+      { key: 'prep2', label: 'الثاني الإعدادي', defaultCode: 'OST-PREP2' },
+      { key: 'prep3', label: 'الثالث الإعدادي', defaultCode: 'OST-PREP3' },
+      { key: 'sec1', label: 'الأول الثانوي', defaultCode: 'OST-SEC1' },
+      { key: 'sec2', label: 'الثاني الثانوي', defaultCode: 'OST-SEC2' },
+      { key: 'sec3', label: 'الثالث الثانوي', defaultCode: 'OST-SEC3' }
+    ];
+
+    const STORAGE_KEYS = {
+      user: 'ostora_science_user_v5',
+      accounts: 'ostora_science_accounts_v5',
+      quote: 'ostora_science_quote_v5',
+      gradeCodes: 'ostora_science_grade_codes_v5',
+      gradeEnabled: 'ostora_science_grade_enabled_v5',
+      items: 'ostora_science_items_v5',
+      solutions: 'ostora_science_solutions_v5'
+    };
+
+    function safeRead(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return fallback;
+        return JSON.parse(raw);
+      } catch {
+        return fallback;
+      }
+    }
+
+    function safeWrite(key, val) {
+      try {
+        localStorage.setItem(key, JSON.stringify(val));
+      } catch {}
+    }
+
+    function getInitialCodes() {
+      const saved = safeRead(STORAGE_KEYS.gradeCodes, null);
+      const out = {};
+      SIX_GRADES.forEach((g) => {
+        const c = saved && typeof saved[g.key] === 'string' ? saved[g.key].trim().toUpperCase() : '';
+        out[g.key] = c || g.defaultCode;
+      });
+      return out;
+    }
+
+    function getInitialEnabled() {
+      const saved = safeRead(STORAGE_KEYS.gradeEnabled, null);
+      const out = {};
+      SIX_GRADES.forEach((g) => {
+        out[g.key] = saved && typeof saved[g.key] === 'boolean' ? saved[g.key] : true;
+      });
+      return out;
+    }
+
+    const state = {
+      userProfile: safeRead(STORAGE_KEYS.user, null),
+      accounts: (() => {
+        const acc = safeRead(STORAGE_KEYS.accounts, []);
+        return Array.isArray(acc) ? acc : [];
+      })(),
+      morningQuote: (() => {
+        const q = safeRead(STORAGE_KEYS.quote, null);
+        return typeof q === 'string' && q.trim() ? q : INITIAL_MORNING_QUOTE;
+      })(),
+      gradeCodes: getInitialCodes(),
+      gradeEnabled: getInitialEnabled(),
+      items: (() => {
+        const it = safeRead(STORAGE_KEYS.items, []);
+        return Array.isArray(it) ? it : [];
+      })(),
+      solutions: (() => {
+        const sol = safeRead(STORAGE_KEYS.solutions, []);
+        return Array.isArray(sol) ? sol : [];
+      })(),
+      authRole: 'student',
+      authMode: 'login',
+      showPlanetIntro: false,
+      activeTab: 'home',
+      selectedStageFilter: 'الكل',
+      teacherSelectedGrade: 'الأول الإعدادي',
+      newCategory: 'book',
+      activeSolvingItemId: null,
+      selectedAnswer: 'A',
+      mobileMenuOpen: false,
+      aiLoading: false,
+      aiMessages: [
+        {
+          id: 'welcome-ai',
+          sender: 'ai',
+          text: `أهلاً بك في منصة «الأسطورة» لمادة «العلوم المتكاملة» بإشراف «${INSTRUCTOR_NAME}». اسألني عن أي مفهوم علمي أو جغرافي، أو تابع تقييم مستواك الذي يُحسب بناءً على حلك للتدريبات والامتحانات والتقييمات.`
+        }
+      ],
+      levelReport: null
+    };
+
+    let introTimeout = null;
+    let toastTimer = null;
+
+    function notify(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const box = document.getElementById('toast-box');
+      const icon = document.getElementById('toast-icon');
+      const text = document.getElementById('toast-text');
+      if (!container || !box || !icon || !text) return;
+
+      text.textContent = message;
+      if (type === 'success') {
+        box.className = 'flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border shadow-2xl backdrop-blur-md text-xs font-bold bg-emerald-950/95 border-emerald-500/40 text-emerald-200';
+        icon.setAttribute('data-lucide', 'check-circle-2');
+        icon.className = 'w-4 h-4 text-emerald-400 shrink-0';
+      } else if (type === 'error') {
+        box.className = 'flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border shadow-2xl backdrop-blur-md text-xs font-bold bg-rose-950/95 border-rose-500/40 text-rose-200';
+        icon.setAttribute('data-lucide', 'alert-circle');
+        icon.className = 'w-4 h-4 text-rose-400 shrink-0';
+      } else {
+        box.className = 'flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border shadow-2xl backdrop-blur-md text-xs font-bold bg-slate-900/95 border-amber-500/40 text-amber-200';
+        icon.setAttribute('data-lucide', 'sparkles');
+        icon.className = 'w-4 h-4 text-amber-400 shrink-0';
+      }
+
+      container.classList.remove('hidden');
+      lucide.createIcons();
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(hideToast, 3500);
+    }
+
+    function hideToast() {
+      const container = document.getElementById('toast-container');
+      if (container) container.classList.add('hidden');
+    }
+
+    function speakWelcome(userName) {
+      try {
+        if ('speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(`مرحباً بك يا ${userName} في منصة الأسطورة`);
+          utter.lang = 'ar-EG';
+          window.speechSynthesis.speak(utter);
+        }
+      } catch {}
+    }
+
+    function completePlanetIntro() {
+      clearTimeout(introTimeout);
+      state.showPlanetIntro = false;
+      state.activeTab = 'home';
+      render();
+      if (state.userProfile?.name) {
+        notify(`مرحباً بك يا ${state.userProfile.name} في منصة الأسطورة للعلوم المتكاملة`, 'success');
+      }
+    }
+
+    function startPlanetWelcome(profile) {
+      state.userProfile = profile;
+      state.activeTab = 'home';
+      safeWrite(STORAGE_KEYS.user, profile);
+
+      if (profile.role === 'student') {
+        state.selectedStageFilter = profile.stage || 'الكل';
+        state.showPlanetIntro = true;
+        render();
+        speakWelcome(profile.name);
+        clearTimeout(introTimeout);
+        introTimeout = setTimeout(completePlanetIntro, 4200);
+      } else {
+        state.teacherSelectedGrade = profile.stage || 'الأول الإعدادي';
+        state.showPlanetIntro = false;
+        render();
+        notify(`مرحباً بك يا ${INSTRUCTOR_NAME} — تحكم كامل في المراحل الست`, 'success');
+      }
+    }
+
+    function validateClassCode(stageLabel, joinCode) {
+      const gradeObj = SIX_GRADES.find((g) => g.label === stageLabel) || SIX_GRADES[0];
+      if (state.gradeEnabled[gradeObj.key] === false) {
+        return { ok: false, error: `مرحلة ${gradeObj.label} متوقفة مؤقتاً من قِبل المدرس` };
+      }
+      const cleanCode = (joinCode || '').trim().toUpperCase();
+      const expected = (state.gradeCodes[gradeObj.key] || gradeObj.defaultCode).toUpperCase();
+      if (!cleanCode) {
+        return { ok: false, error: `رمز الفصل إلزامي لمرحلة ${gradeObj.label} (مثال: ${expected})` };
+      }
+      if (cleanCode !== expected) {
+        return { ok: false, error: `رمز الفصل غير صحيح لمرحلة ${gradeObj.label} (الرمز المطلوب: ${expected})` };
+      }
+      return { ok: true, gradeObj, code: cleanCode };
+    }
+
+    function handleStudentForm(e) {
+      e.preventDefault();
+      const name = document.getElementById('student-name')?.value.trim() || '';
+      const password = document.getElementById('student-password')?.value.trim() || '';
+      const stage = document.getElementById('student-stage')?.value || 'الأول الإعدادي';
+      const joinCode = document.getElementById('student-code')?.value.trim().toUpperCase() || '';
+      const age = document.getElementById('student-age')?.value.trim() || '—';
+      const groupName = document.getElementById('student-group')?.value.trim() || 'المجموعة العامة';
+
+      if (!name) {
+        notify('من فضلك أدخل اسم التلميذ أولاً', 'error');
+        return;
+      }
+      if (!password) {
+        notify('من فضلك أدخل كلمة السر', 'error');
+        return;
+      }
+
+      const codeCheck = validateClassCode(stage, joinCode);
+      if (!codeCheck.ok) {
+        notify(codeCheck.error, 'error');
+        return;
+      }
+
+      if (state.authMode === 'register') {
+        const newAcc = {
+          role: 'student',
+          name,
+          password,
+          stage: codeCheck.gradeObj.label,
+          age,
+          groupName,
+          classCode: codeCheck.code
+        };
+        const existsIdx = state.accounts.findIndex(
+          (a) => a.role === 'student' && a.name.toLowerCase() === name.toLowerCase()
+        );
+        if (existsIdx >= 0) state.accounts[existsIdx] = newAcc;
+        else state.accounts.push(newAcc);
+        safeWrite(STORAGE_KEYS.accounts, state.accounts);
+        startPlanetWelcome(newAcc);
+      } else {
+        const matched = state.accounts.find(
+          (a) => a.role === 'student' && a.name.toLowerCase() === name.toLowerCase()
+        );
+        if (matched && matched.password !== password) {
+          notify('كلمة السر غير صحيحة لهذا الحساب', 'error');
+          return;
+        }
+        startPlanetWelcome({
+          role: 'student',
+          name: matched?.name || name,
+          password,
+          stage: codeCheck.gradeObj.label,
+          age: matched?.age || age,
+          groupName: matched?.groupName || groupName,
+          classCode: codeCheck.code
+        });
+      }
+    }
+
+    function handleStudentGoogle(isRegisterMode) {
+      const nameInput = document.getElementById('student-name')?.value.trim() || '';
+      const stage = document.getElementById('student-stage')?.value || 'الأول الإعدادي';
+      const joinCode = document.getElementById('student-code')?.value.trim().toUpperCase() || '';
+      const displayName = nameInput || 'طالب حساب جوجل';
+
+      if (isRegisterMode) {
+        const codeCheck = validateClassCode(stage, joinCode);
+        if (!codeCheck.ok) {
+          notify(codeCheck.error, 'error');
+          return;
+        }
+        const profile = {
+          role: 'student',
+          name: displayName,
+          authProvider: 'google',
+          stage: codeCheck.gradeObj.label,
+          age: '—',
+          groupName: 'حساب جوجل',
+          classCode: codeCheck.code
+        };
+        state.accounts.push(profile);
+        safeWrite(STORAGE_KEYS.accounts, state.accounts);
+        startPlanetWelcome(profile);
+      } else {
+        startPlanetWelcome({
+          role: 'student',
+          name: displayName,
+          authProvider: 'google',
+          stage,
+          age: '—',
+          groupName: 'حساب جوجل'
+        });
+      }
+    }
+
+    function handleTeacherForm(e) {
+      e.preventDefault();
+      const teacherName = document.getElementById('teacher-name')?.value.trim() || INSTRUCTOR_NAME;
+      const password = document.getElementById('teacher-password')?.value.trim() || '';
+      const stage = document.getElementById('teacher-stage')?.value || 'الأول الإعدادي';
+
+      if (!password) {
+        notify('من فضلك أدخل اسم وكلمة سر الأستاذ للدخول', 'error');
+        return;
+      }
+
+      const profile = {
+        role: 'teacher',
+        name: teacherName,
+        password,
+        stage,
+        age: '—',
+        groupName: 'جميع المراحل'
+      };
+      if (state.authMode === 'register') {
+        state.accounts.push(profile);
+        safeWrite(STORAGE_KEYS.accounts, state.accounts);
+      }
+      startPlanetWelcome(profile);
+    }
+
+    function handleTeacherGoogle() {
+      const teacherName = document.getElementById('teacher-name')?.value.trim() || INSTRUCTOR_NAME;
+      const stage = document.getElementById('teacher-stage')?.value || 'الأول الإعدادي';
+      startPlanetWelcome({
+        role: 'teacher',
+        name: teacherName,
+        authProvider: 'google',
+        stage,
+        age: '—',
+        groupName: 'جميع المراحل'
+      });
+    }
+
+    function logout() {
+      clearTimeout(introTimeout);
+      state.userProfile = null;
+      state.showPlanetIntro = false;
+      state.activeTab = 'home';
+      state.mobileMenuOpen = false;
+      safeWrite(STORAGE_KEYS.user, null);
+      notify('تم تسجيل الخروج بنجاح', 'info');
+      render();
+    }
+
+    async function copyShareLink() {
+      const text = `منصة الأسطورة — العلوم المتكاملة (${INSTRUCTOR_NAME}) ${location.href}`;
+      try {
+        await navigator.clipboard.writeText(text);
+        notify('تم نسخ رابط المنصة وجاهز للمشاركة!', 'success');
+      } catch {
+        notify('يمكنك نسخ الرابط من شريط المتصفح لمشاركته', 'info');
+      }
+    }
+
+    function buildSmartReply(promptText, contextSummary) {
+      const clean = String(promptText || '').trim();
+      const lower = clean.toLowerCase();
+      if (lower.includes('مستو') || lower.includes('درج') || lower.includes('تقييم') || lower.includes('حل')) {
+        return `يُحسب مستواك في منصة «الأسطورة» للعلوم المتكاملة (${contextSummary}) بناءً على حلك الفعلي للتدريبات والامتحانات والتقييمات التي يضيفها ${INSTRUCTOR_NAME}.`;
+      }
+      if (lower.includes('أرض') || lower.includes('جغراف') || lower.includes('غلاف') || lower.includes('مناخ') || lower.includes('كوكب')) {
+        return `في علوم الأرض والبيئة والجغرافيا ضمن العلوم المتكاملة (${contextSummary}): يرتبط دوران كوكب الأرض وتوزيع اليابس والماء والغلاف الجوي والمائي بالأنماط المناخية والظواهر الطبيعية.`;
+      }
+      if (lower.includes('كيمي') || lower.includes('تفاعل') || lower.includes('ذرة') || lower.includes('عنصر')) {
+        return `في الكيمياء ضمن العلوم المتكاملة (${contextSummary}): ركّز على فهم تركيب الذرة، الروابط الكيميائية، والمعادلات والخواص الكيميائية للمواد.`;
+      }
+      if (lower.includes('فيزي') || lower.includes('طاقة') || lower.includes('حرك') || lower.includes('موج')) {
+        return `في الفيزياء ضمن العلوم المتكاملة (${contextSummary}): حدد المعطيات ووحدات القياس، ثم اربط المفهوم بالقانون العلمي المناسب وتفسيره في الظواهر الطبيعية.`;
+      }
+      return `أهلاً بك في مساعد الذكاء الاصطناعي لمنصة «الأسطورة» للعلوم المتكاملة بإشراف ${INSTRUCTOR_NAME} (${contextSummary}). بخصوص سؤالك: "${clean}" — راجع الكتاب المقرر وحل التدريبات والتقييمات المرتبطة به.`;
+    }
+
+    async function askAI(promptText, contextSummary) {
+      const url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=';
+      const systemInstruction = `أنت مساعد ذكاء اصطناعي لمنصة «الأسطورة» لمادة «العلوم المتكاملة» بإشراف وتقديم «${INSTRUCTOR_NAME}» باللغة العربية الواضحة والمبسطة. بيانات المستخدم الحالية: ${contextSummary}.`;
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: promptText }] }],
+            systemInstruction: { parts: [{ text: systemInstruction }] }
+          })
+        });
+        if (!res.ok) throw new Error('HTTP');
+        const data = await res.json();
+        const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (txt && txt.trim()) return txt.trim();
+      } catch {}
+      return buildSmartReply(promptText, contextSummary);
+    }
+
+    async function submitAiForm(e) {
+      e.preventDefault();
+      const input = document.getElementById('ai-input');
+      const query = input?.value.trim() || '';
+      if (!query || state.aiLoading) return;
+
+      state.aiMessages.push({ id: 'u-' + Date.now(), sender: 'user', text: query });
+      input.value = '';
+      state.aiLoading = true;
+      render();
+
+      const ctx = state.userProfile
+        ? `الاسم: ${state.userProfile.name}، الدور: ${state.userProfile.role === 'teacher' ? 'مدرس' : 'تلميذ'}، المرحلة: ${state.userProfile.stage || 'غير محدد'}`
+        : 'زائر';
+      const reply = await askAI(query, ctx);
+      state.aiMessages.push({ id: 'ai-' + Date.now(), sender: 'ai', text: reply });
+      state.aiLoading = false;
+      render();
+    }
+
+    function computeLevelReport(user, sols) {
+      const list = Array.isArray(sols) ? sols : [];
+      const total = list.length;
+      if (total === 0) {
+        return {
+          score: 0,
+          levelLabel: 'لم يبدأ الحل بعد',
+          analysis: `لم يقم ${user?.name || 'التلميذ'} بحل أي تدريب أو امتحان أو تقييم في ${user?.stage || 'الصف الدراسي'} بعد. ابدأ بحل الأنشطة التي يضيفها ${INSTRUCTOR_NAME} ليتم تقييم مستواك الفعلي من خلال حلك.`,
+          tips: [
+            'اطّلع على الكتب المضافة لصفك ثم ابدأ بحل التدريبات والتقييمات المتاحة.',
+            'يُبنى تقييم المستوى بالكامل على إجاباتك الفعلية داخل المنصة.'
+          ]
+        };
+      }
+      const avg = Math.round(list.reduce((acc, s) => acc + (Number(s.score) || 0), 0) / total);
+      const levelLabel =
+        avg >= 85
+          ? 'مستوى متفوق — فهم عميق وحل دقيق'
+          : avg >= 65
+            ? 'مستوى جيد جداً — تقدم واضح يحتاج مراجعة دقيقة'
+            : 'مستوى يحتاج متابعة — مراجعة المفاهيم وإعادة الحل';
+      return {
+        score: avg,
+        levelLabel,
+        analysis: `بناءً على حلك لعدد (${total}) من الأنشطة في (${user?.stage || 'صفك'}) بإشراف ${INSTRUCTOR_NAME}، بلغ متوسط درجاتك (${avg}%).`,
+        tips: [
+          'راجع الأسئلة التي لم تصب فيها وأعد قراءة الشرح المرتبط بها في الكتب.',
+          'استمر في حل التدريبات والامتحانات والتقييمات لرفع متوسطك نحو التفوق.'
+        ]
+      };
+    }
+
+    function addTeacherItem(e) {
+      e.preventDefault();
+      const title = document.getElementById('new-title')?.value.trim() || '';
+      if (!title) {
+        notify('من فضلك أدخل العنوان أولاً', 'error');
+        return;
+      }
+      const desc = document.getElementById('new-desc')?.value.trim() || 'محتوى علمي متكامل بإشراف المدرس.';
+      const url = document.getElementById('new-url')?.value.trim() || '';
+      const qPrompt = document.getElementById('new-q-prompt')?.value.trim() || `اختر الإجابة الصحيحة حول "${title}" في العلوم المتكاملة:`;
+      const optA = document.getElementById('new-opt-a')?.value.trim() || 'الاختيار الأول (أ)';
+      const optB = document.getElementById('new-opt-b')?.value.trim() || 'الاختيار الثاني (ب)';
+      const correct = document.getElementById('new-correct')?.value || 'A';
+
+      const created = {
+        id: 'item-' + Date.now(),
+        category: state.newCategory,
+        stage: state.teacherSelectedGrade,
+        title,
+        description: desc,
+        resourceUrl: url,
+        question: state.newCategory !== 'book' ? { prompt: qPrompt, optionA: optA, optionB: optB, correctOption: correct } : null,
+        createdAt: new Date().toLocaleDateString('ar-EG')
+      };
+
+      state.items.unshift(created);
+      safeWrite(STORAGE_KEYS.items, state.items);
+      notify(`تمت الإضافة بنجاح إلى مرحلة ${state.teacherSelectedGrade}`, 'success');
+      render();
+    }
+
+    function deleteItem(id) {
+      state.items = state.items.filter((i) => i.id !== id);
+      safeWrite(STORAGE_KEYS.items, state.items);
+      notify('تم حذف العنصر', 'info');
+      render();
+    }
+
+    function submitSolution(e) {
+      e.preventDefault();
+      const item = state.items.find((i) => i.id === state.activeSolvingItemId);
+      if (!item || !state.userProfile) return;
+      const isCorrect = !item.question || state.selectedAnswer === item.question.correctOption;
+      state.solutions.unshift({
+        id: 'sol-' + Date.now(),
+        studentName: state.userProfile.name,
+        stage: item.stage,
+        activityId: item.id,
+        activityTitle: item.title,
+        category: item.category,
+        score: isCorrect ? 100 : 40,
+        rightCount: isCorrect ? 1 : 0,
+        totalQuestions: 1,
+        submittedAt: new Date().toLocaleString('ar-EG')
+      });
+      safeWrite(STORAGE_KEYS.solutions, state.solutions);
+      state.activeSolvingItemId = null;
+      state.selectedAnswer = 'A';
+      state.levelReport = null;
+      notify(isCorrect ? 'أحسنت! تم تسجيل حلك الصحيح (100%)' : 'تم تسجيل حلك (40%)، راجع السؤال وحاول مجدداً', isCorrect ? 'success' : 'info');
+      render();
+    }
+
+    function saveMorningQuote() {
+      const val = document.getElementById('quote-input')?.value.trim() || '';
+      if (!val) return;
+      state.morningQuote = val;
+      safeWrite(STORAGE_KEYS.quote, val);
+      notify('تم تحديث الجملة الصباحية بنجاح', 'success');
+      render();
+    }
+
+    function renderAuth() {
+      const isStudent = state.authRole === 'student';
+      const isRegister = state.authMode === 'register';
+
+      return `
+        <div class="max-w-4xl w-full mx-auto px-4 py-8 space-y-6">
+          <div class="bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/60 border border-slate-800 rounded-3xl p-6 md:p-8 shadow-2xl">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div class="space-y-2">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-extrabold">
+                  <i data-lucide="atom" class="w-4 h-4"></i>
+                  <span>منصة الأسطورة • العلوم المتكاملة</span>
+                </div>
+                <h1 class="text-2xl md:text-3xl font-black text-white">أهلاً بك في عالم العلوم المتكاملة والجغرافيا</h1>
+                <p class="text-xs md:text-sm text-slate-300">تقديم وإشراف: <span class="text-amber-400 font-extrabold">${INSTRUCTOR_NAME}</span></p>
+              </div>
+              <div class="flex items-center gap-2 bg-slate-950/80 p-1.5 rounded-2xl border border-slate-800 self-start md:self-auto">
+                <button type="button" onclick="state.authRole='student';render();" class="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer ${isStudent ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'}">
+                  <i data-lucide="graduation-cap" class="w-4 h-4"></i>
+                  <span>حساب تلميذ</span>
+                </button>
+                <button type="button" onclick="state.authRole='teacher';render();" class="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer ${!isStudent ? 'bg-cyan-400 text-slate-950' : 'text-slate-300 hover:text-white'}">
+                  <i data-lucide="shield-check" class="w-4 h-4"></i>
+                  <span>حساب مدرس</span>
+                </button>
+              </div>
+            </div>
+            <div class="mt-5 p-4 rounded-2xl bg-slate-950/70 border border-slate-800 flex items-start gap-3">
+              <i data-lucide="sun" class="w-5 h-5 text-amber-400 shrink-0 mt-0.5"></i>
+              <p class="text-xs md:text-sm text-slate-200 leading-relaxed">${state.morningQuote}</p>
+            </div>
+          </div>
+
+          <div class="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 md:p-8 shadow-xl">
+            ${isStudent ? `
+              <form onsubmit="handleStudentForm(event)" class="space-y-5">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                  <div>
+                    <h2 class="text-lg font-black text-white">${isRegister ? 'إنشاء حساب تلميذ جديد' : 'تسجيل دخول التلميذ'}</h2>
+                    <p class="text-xs text-slate-400">رمز الفصل إلزامي لجميع الطلاب</p>
+                  </div>
+                  <span class="px-3 py-1 rounded-xl bg-amber-500/10 text-amber-300 border border-amber-500/20 text-[11px] font-bold">
+                    ${isRegister ? 'حساب جديد' : 'دخول مباشر'}
+                  </span>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div class="space-y-1.5">
+                    <label class="text-xs font-bold text-slate-300">الاسم الثلاثي / الكامل *</label>
+                    <input id="student-name" type="text" placeholder="اكتب اسمك الكامل" class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 focus:border-amber-500 outline-none text-sm text-white" />
+                  </div>
+                  <div class="space-y-1.5">
+                    <label class="text-xs font-bold text-slate-300">كلمة السر *</label>
+                    <input id="student-password" type="password" placeholder="أدخل كلمة السر" class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 focus:border-amber-500 outline-none text-sm text-white" />
+                  </div>
+                  <div class="space-y-1.5">
+                    <label class="text-xs font-bold text-slate-300">المرحلة الدراسية *</label>
+                    <select id="student-stage" class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 focus:border-amber-500 outline-none text-sm text-white">
+                      ${SIX_GRADES.map((g) => `<option value="${g.label}">${g.label}${state.gradeEnabled[g.key] === false ? ' (متوقف حالياً)' : ''}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div class="space-y-1.5">
+                    <label class="text-xs font-bold text-amber-300">رمز الفصل (إلزامي) *</label>
+                    <input id="student-code" type="text" placeholder="مثال: OST-PREP1" class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-amber-500/50 focus:border-amber-400 outline-none text-sm text-white uppercase" />
+                  </div>
+                  ${isRegister ? `
+                    <div class="space-y-1.5">
+                      <label class="text-xs font-bold text-slate-300">السن (اختياري)</label>
+                      <input id="student-age" type="text" placeholder="مثال: 14 سنة" class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 outline-none text-sm text-white" />
+                    </div>
+                    <div class="space-y-1.5">
+                      <label class="text-xs font-bold text-slate-300">المجموعة / الفصل (اختياري)</label>
+                      <input id="student-group" type="text" placeholder="مثال: مجموعة السبت والثلاثاء" class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 outline-none text-sm text-white" />
+                    </div>
+                  ` : ''}
+                </div>
+
+                <div class="space-y-3 pt-1">
+                  <button type="submit" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-sm cursor-pointer">
+                    ${isRegister ? 'إنشاء الحساب والدخول إلى المنصة' : 'تسجيل الدخول إلى المنصة'}
+                  </button>
+
+                  <button type="button" onclick="handleStudentGoogle(${isRegister})" class="w-full py-3 rounded-2xl bg-slate-950 hover:bg-slate-800 border border-slate-700 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer">
+                    <i data-lucide="globe" class="w-4 h-4 text-cyan-400"></i>
+                    <span>${isRegister ? 'إنشاء الحساب عبر جوجل (إلزامي رمز الفصل)' : 'تسجيل الدخول عبر جوجل'}</span>
+                  </button>
+
+                  <div class="text-center pt-1">
+                    <button type="button" onclick="state.authMode='${isRegister ? 'login' : 'register'}';render();" class="text-xs font-extrabold text-amber-300 hover:text-amber-200 underline underline-offset-4 cursor-pointer">
+                      ${isRegister ? 'لدي حساب بالفعل — العودة إلى تسجيل الدخول' : 'إنشاء حساب جديد'}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            ` : `
+              <form onsubmit="handleTeacherForm(event)" class="space-y-5">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                  <div>
+                    <h2 class="text-lg font-black text-white">${isRegister ? 'إنشاء حساب مدرس جديد' : 'تسجيل دخول الأستاذ'}</h2>
+                    <p class="text-xs text-slate-400">${INSTRUCTOR_NAME}</p>
+                  </div>
+                  <span class="px-3 py-1 rounded-xl bg-cyan-500/10 text-cyan-300 border border-cyan-500/20 text-[11px] font-bold">
+                    لوحة الأستاذ
+                  </span>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div class="space-y-1.5">
+                    <label class="text-xs font-bold text-slate-300">اسم الأستاذ *</label>
+                    <input id="teacher-name" type="text" value="${INSTRUCTOR_NAME}" class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 focus:border-cyan-400 outline-none text-sm text-white" />
+                  </div>
+                  <div class="space-y-1.5">
+                    <label class="text-xs font-bold text-slate-300">كلمة السر *</label>
+                    <input id="teacher-password" type="password" placeholder="أدخل كلمة سر الأستاذ" class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 focus:border-cyan-400 outline-none text-sm text-white" />
+                  </div>
+                  <div class="space-y-1.5 md:col-span-2">
+                    <label class="text-xs font-bold text-slate-300">المرحلة الافتراضية للإدارة</label>
+                    <select id="teacher-stage" class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 outline-none text-sm text-white">
+                      ${SIX_GRADES.map((g) => `<option value="${g.label}">${g.label}</option>`).join('')}
+                    </select>
+                  </div>
+                </div>
+
+                <div class="space-y-3 pt-1">
+                  <button type="submit" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-cyan-400 to-sky-500 hover:from-cyan-300 hover:to-sky-400 text-slate-950 font-black text-sm cursor-pointer">
+                    ${isRegister ? 'إنشاء حساب الأستاذ والدخول' : 'تسجيل الدخول إلى لوحة الأستاذ'}
+                  </button>
+
+                  <button type="button" onclick="handleTeacherGoogle()" class="w-full py-3 rounded-2xl bg-slate-950 hover:bg-slate-800 border border-slate-700 text-white font-bold text-xs flex items-center justify-center gap-2 cursor-pointer">
+                    <i data-lucide="globe" class="w-4 h-4 text-amber-400"></i>
+                    <span>${isRegister ? 'إنشاء حساب الأستاذ عبر جوجل' : 'تسجيل الدخول عبر جوجل'}</span>
+                  </button>
+
+                  <div class="text-center pt-1">
+                    <button type="button" onclick="state.authMode='${isRegister ? 'login' : 'register'}';render();" class="text-xs font-extrabold text-cyan-300 hover:text-cyan-200 underline underline-offset-4 cursor-pointer">
+                      ${isRegister ? 'لدي حساب مدرس — العودة إلى تسجيل الدخول' : 'إنشاء حساب جديد'}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPlanetIntro() {
+      return `
+        <div class="flex-1 flex items-center justify-center px-4 py-10">
+          <div class="max-w-xl w-full bg-gradient-to-b from-slate-900 via-slate-900 to-indigo-950/70 border border-slate-800 rounded-3xl p-8 text-center space-y-6 shadow-2xl">
+            <div class="relative w-28 h-28 mx-auto flex items-center justify-center">
+              <div class="absolute inset-0 rounded-full border-2 border-dashed border-amber-400/50 planet-spin"></div>
+              <div class="w-20 h-20 rounded-full bg-gradient-to-tr from-cyan-500/25 via-blue-500/25 to-amber-400/25 border border-cyan-400/40 flex items-center justify-center shadow-lg shadow-cyan-500/20 planet-spin">
+                <i data-lucide="globe" class="w-11 h-11 text-cyan-300"></i>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <p class="text-xs font-extrabold text-amber-400">مرحباً بك يا ${state.userProfile?.name}</p>
+              <h2 class="text-2xl font-black text-white">مرحباً بك في منصة الأسطورة للعلوم المتكاملة</h2>
+              <p class="text-xs text-slate-300 leading-relaxed">${state.morningQuote}</p>
+            </div>
+
+            <div class="w-full h-2 rounded-full bg-slate-950 border border-slate-800 overflow-hidden">
+              <div class="h-full bg-gradient-to-r from-amber-400 to-cyan-400 intro-progress"></div>
+            </div>
+
+            <button type="button" onclick="completePlanetIntro()" class="w-full py-3.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm flex items-center justify-center gap-2 cursor-pointer">
+              <i data-lucide="play" class="w-4 h-4 fill-current"></i>
+              <span>دخول الصفحة الرئيسية الآن</span>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderMainApp() {
+      const user = state.userProfile;
+      const isTeacher = user.role === 'teacher';
+      const mySolutions = isTeacher ? state.solutions : state.solutions.filter((s) => s.studentName === user.name);
+      const visibleItems = state.items.filter((it) => (isTeacher ? it.stage === state.teacherSelectedGrade : state.selectedStageFilter === 'الكل' || it.stage === state.selectedStageFilter));
+      const bookItems = visibleItems.filter((i) => i.category === 'book');
+      const activityItems = visibleItems.filter((i) => i.category !== 'book');
+
+      if (!state.levelReport) {
+        state.levelReport = computeLevelReport(user, mySolutions);
+      }
+
+      const tabs = [
+        { id: 'home', label: 'الرئيسية', icon: 'atom' },
+        { id: 'books', label: 'الكتب', icon: 'book-open' },
+        { id: 'activities', label: 'التدريبات والامتحانات', icon: 'clipboard-check' },
+        { id: 'level', label: 'تقييم المستوى', icon: 'award' },
+        { id: 'ai', label: 'المساعد العلمي', icon: 'brain-circuit' },
+        ...(isTeacher ? [{ id: 'teacher', label: 'لوحة المدرس', icon: 'layers' }] : [])
+      ];
+
+      let bodyHtml = '';
+
+      if (state.activeTab === 'home') {
+        bodyHtml = `
+          <div class="space-y-6">
+            <div class="bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/70 border border-slate-800 rounded-3xl p-6 md:p-8 shadow-2xl space-y-4">
+              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-xs font-extrabold">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                <span>إشراف وتقديم: ${INSTRUCTOR_NAME}</span>
+              </div>
+              <h1 class="text-2xl md:text-4xl font-black text-white">منصة الأسطورة للعلوم المتكاملة</h1>
+              <div class="p-4 rounded-2xl bg-slate-950/75 border border-slate-800 flex items-start gap-3">
+                <i data-lucide="sun" class="w-5 h-5 text-amber-400 shrink-0 mt-0.5"></i>
+                <p class="text-xs md:text-sm text-slate-200 leading-relaxed">${state.morningQuote}</p>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+                <button type="button" onclick="state.activeTab='books';render();" class="p-4 rounded-2xl bg-slate-950/80 hover:bg-slate-900 border border-slate-800 text-right cursor-pointer">
+                  <div class="flex items-center justify-between mb-2">
+                    <i data-lucide="book-open" class="w-5 h-5 text-amber-400"></i>
+                    <span class="text-xs font-black text-amber-300">${state.items.filter((i) => i.category === 'book').length} كتاب</span>
+                  </div>
+                  <p class="font-black text-sm text-white">الكتب والمقررات</p>
+                </button>
+                <button type="button" onclick="state.activeTab='activities';render();" class="p-4 rounded-2xl bg-slate-950/80 hover:bg-slate-900 border border-slate-800 text-right cursor-pointer">
+                  <div class="flex items-center justify-between mb-2">
+                    <i data-lucide="clipboard-check" class="w-5 h-5 text-cyan-400"></i>
+                    <span class="text-xs font-black text-cyan-300">${state.items.filter((i) => i.category !== 'book').length} نشاط</span>
+                  </div>
+                  <p class="font-black text-sm text-white">التدريبات والامتحانات</p>
+                </button>
+                <button type="button" onclick="state.activeTab='ai';render();" class="p-4 rounded-2xl bg-slate-950/80 hover:bg-slate-900 border border-slate-800 text-right cursor-pointer">
+                  <div class="flex items-center justify-between mb-2">
+                    <i data-lucide="brain-circuit" class="w-5 h-5 text-emerald-400"></i>
+                    <span class="text-xs font-black text-emerald-400">ذكي 24/7</span>
+                  </div>
+                  <p class="font-black text-sm text-white">المساعد العلمي والجغرافي</p>
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+                <p class="text-xs text-slate-400">الأنشطة المحلولة</p>
+                <p class="text-2xl font-black text-amber-400 mt-1">${mySolutions.length}</p>
+              </div>
+              <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+                <p class="text-xs text-slate-400">المحتوى المتاح</p>
+                <p class="text-2xl font-black text-cyan-400 mt-1">${state.items.length}</p>
+              </div>
+              <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+                <p class="text-xs text-slate-400">المراحل الدراسية</p>
+                <p class="text-2xl font-black text-emerald-400 mt-1">${SIX_GRADES.length}</p>
+              </div>
+              <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+                <p class="text-xs text-slate-400">المشرف العلمي</p>
+                <p class="text-xs font-black text-white mt-2 truncate">${INSTRUCTOR_NAME}</p>
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (state.activeTab === 'books') {
+        bodyHtml = `
+          <div class="space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900/90 border border-slate-800 rounded-3xl p-5">
+              <div>
+                <h2 class="text-lg font-black text-white">الكتب والمذكرات العلمية</h2>
+                <p class="text-xs text-slate-400">الكتب المضافة بواسطة ${INSTRUCTOR_NAME}</p>
+              </div>
+              ${!isTeacher ? `
+                <select onchange="state.selectedStageFilter=this.value;render();" class="px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold text-white">
+                  <option value="الكل" ${state.selectedStageFilter === 'الكل' ? 'selected' : ''}>كل المراحل</option>
+                  ${SIX_GRADES.map((g) => `<option value="${g.label}" ${state.selectedStageFilter === g.label ? 'selected' : ''}>${g.label}</option>`).join('')}
+                </select>
+              ` : ''}
+            </div>
+            ${bookItems.length === 0 ? `
+              <div class="bg-slate-900/60 border border-slate-800 rounded-3xl p-10 text-center space-y-2">
+                <i data-lucide="book-open" class="w-10 h-10 text-slate-600 mx-auto"></i>
+                <p class="text-sm font-bold text-slate-300">لا توجد كتب مضافة بعد</p>
+              </div>
+            ` : `
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                ${bookItems.map((b) => `
+                  <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 space-y-3">
+                    <div class="flex items-center justify-between">
+                      <span class="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-300 text-[11px] font-bold">${b.stage}</span>
+                      <span class="text-[11px] text-slate-500">${b.createdAt}</span>
+                    </div>
+                    <h3 class="text-base font-black text-white">${b.title}</h3>
+                    <p class="text-xs text-slate-300">${b.description}</p>
+                    ${b.resourceUrl ? `<a href="${b.resourceUrl}" target="_blank" rel="noreferrer" class="inline-flex items-center gap-1.5 text-xs font-bold text-cyan-400 hover:underline"><i data-lucide="file-text" class="w-4 h-4"></i><span>فتح الرابط</span></a>` : ''}
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        `;
+      } else if (state.activeTab === 'activities') {
+        const solvingItem = state.items.find((i) => i.id === state.activeSolvingItemId);
+        bodyHtml = `
+          <div class="space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-900/90 border border-slate-800 rounded-3xl p-5">
+              <div>
+                <h2 class="text-lg font-black text-white">التدريبات والامتحانات والتقييمات</h2>
+                <p class="text-xs text-slate-400">حلّ الأنشطة ليتم تسجيل درجتك وتحديث تقييم مستواك الفعلي</p>
+              </div>
+              ${!isTeacher ? `
+                <select onchange="state.selectedStageFilter=this.value;render();" class="px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-bold text-white">
+                  <option value="الكل" ${state.selectedStageFilter === 'الكل' ? 'selected' : ''}>كل المراحل</option>
+                  ${SIX_GRADES.map((g) => `<option value="${g.label}" ${state.selectedStageFilter === g.label ? 'selected' : ''}>${g.label}</option>`).join('')}
+                </select>
+              ` : ''}
+            </div>
+
+            ${solvingItem ? `
+              <form onsubmit="submitSolution(event)" class="bg-slate-900 border border-amber-500/40 rounded-3xl p-6 space-y-4 shadow-2xl">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-extrabold text-amber-400">حل النشاط: ${solvingItem.title}</span>
+                  <button type="button" onclick="state.activeSolvingItemId=null;render();" class="text-slate-400 hover:text-white cursor-pointer">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                  </button>
+                </div>
+                <p class="text-sm font-bold text-white">${solvingItem.question?.prompt || 'اختر الإجابة الصحيحة:'}</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button type="button" onclick="state.selectedAnswer='A';render();" class="p-3.5 rounded-2xl border text-right text-xs font-bold cursor-pointer ${state.selectedAnswer === 'A' ? 'bg-amber-500/20 border-amber-400 text-white' : 'bg-slate-950 border-slate-800 text-slate-300'}">
+                    أ — ${solvingItem.question?.optionA || 'الاختيار الأول'}
+                  </button>
+                  <button type="button" onclick="state.selectedAnswer='B';render();" class="p-3.5 rounded-2xl border text-right text-xs font-bold cursor-pointer ${state.selectedAnswer === 'B' ? 'bg-amber-500/20 border-amber-400 text-white' : 'bg-slate-950 border-slate-800 text-slate-300'}">
+                    ب — ${solvingItem.question?.optionB || 'الاختيار الثاني'}
+                  </button>
+                </div>
+                <button type="submit" class="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer">
+                  اعتماد وتسجيل الإجابة
+                </button>
+              </form>
+            ` : ''}
+
+            ${activityItems.length === 0 ? `
+              <div class="bg-slate-900/60 border border-slate-800 rounded-3xl p-10 text-center space-y-2">
+                <i data-lucide="clipboard-check" class="w-10 h-10 text-slate-600 mx-auto"></i>
+                <p class="text-sm font-bold text-slate-300">لا توجد تدريبات أو امتحانات أو تقييمات مضافة بعد</p>
+              </div>
+            ` : `
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                ${activityItems.map((act) => {
+                  const cat = act.category === 'exam' ? 'امتحان' : act.category === 'evaluation' ? 'تقييم' : 'تدريب';
+                  return `
+                    <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between gap-4">
+                      <div class="space-y-2">
+                        <div class="flex items-center justify-between">
+                          <span class="px-2.5 py-1 rounded-lg bg-cyan-500/15 text-cyan-300 text-[11px] font-bold">${cat} • ${act.stage}</span>
+                          <span class="text-[11px] text-slate-500">${act.createdAt}</span>
+                        </div>
+                        <h3 class="text-base font-black text-white">${act.title}</h3>
+                        <p class="text-xs text-slate-300">${act.description}</p>
+                      </div>
+                      ${!isTeacher ? `
+                        <button type="button" onclick="state.activeSolvingItemId='${act.id}';state.selectedAnswer='A';render();" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer">
+                          بدء الحل الآن
+                        </button>
+                      ` : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+        `;
+      } else if (state.activeTab === 'level') {
+        const rep = computeLevelReport(user, mySolutions);
+        bodyHtml = `
+          <div class="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 md:p-8 space-y-5">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-4">
+              <div>
+                <h2 class="text-lg font-black text-white">تقييم المستوى الفعلي</h2>
+                <p class="text-xs text-slate-400">يُحسب بناءً على حل التلميذ الفعلي للتدريبات والامتحانات والتقييمات</p>
+              </div>
+              <button type="button" onclick="render();" class="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-amber-300 cursor-pointer">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                <span>تحديث التقييم</span>
+              </button>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-3 p-4 rounded-2xl bg-slate-950 border border-slate-800">
+              <div>
+                <p class="text-xs text-slate-400">حالة التقييم</p>
+                <p class="text-base font-black text-amber-400">${rep.levelLabel}</p>
+              </div>
+              <div class="text-left">
+                <p class="text-xs text-slate-400">المتوسط</p>
+                <p class="text-2xl font-black text-cyan-300">${rep.score}%</p>
+              </div>
+            </div>
+            <p class="text-xs md:text-sm text-slate-200 leading-relaxed bg-slate-950/60 p-4 rounded-2xl border border-slate-800">${rep.analysis}</p>
+            <ul class="space-y-2">
+              ${rep.tips.map((t) => `<li class="flex items-start gap-2 text-xs text-slate-300 bg-slate-950/40 p-3 rounded-xl border border-slate-800/60"><i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400 shrink-0 mt-0.5"></i><span>${t}</span></li>`).join('')}
+            </ul>
+          </div>
+        `;
+      } else if (state.activeTab === 'ai') {
+        bodyHtml = `
+          <div class="bg-slate-900/90 border border-slate-800 rounded-3xl p-5 md:p-6 flex flex-col h-[520px]">
+            <div class="border-b border-slate-800 pb-3 mb-4">
+              <h2 class="text-base font-black text-white">المساعد الذكي للعلوم المتكاملة والجغرافيا</h2>
+              <p class="text-xs text-slate-400">إشراف: ${INSTRUCTOR_NAME}</p>
+            </div>
+            <div class="flex-1 overflow-y-auto space-y-3 pr-1">
+              ${state.aiMessages.map((m) => `
+                <div class="flex ${m.sender === 'user' ? 'justify-start' : 'justify-end'}">
+                  <div class="max-w-[85%] rounded-2xl px-4 py-3 text-xs md:text-sm leading-relaxed ${m.sender === 'user' ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-950 border border-slate-800 text-slate-200'}">
+                    ${m.text}
+                  </div>
+                </div>
+              `).join('')}
+              ${state.aiLoading ? '<div class="text-xs text-amber-400 font-bold">جاري صياغة الإجابة...</div>' : ''}
+            </div>
+            <form onsubmit="submitAiForm(event)" class="mt-4 pt-3 border-t border-slate-800 flex items-center gap-2">
+              <input id="ai-input" type="text" placeholder="اسأل عن أي درس في العلوم المتكاملة أو الجغرافيا..." class="flex-1 px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 focus:border-amber-500 outline-none text-xs md:text-sm text-white" />
+              <button type="submit" class="px-4 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs flex items-center gap-1.5 cursor-pointer">
+                <i data-lucide="send" class="w-4 h-4"></i>
+                <span>إرسال</span>
+              </button>
+            </form>
+          </div>
+        `;
+      } else if (state.activeTab === 'teacher' && isTeacher) {
+        bodyHtml = `
+          <div class="space-y-6">
+            <div class="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 space-y-4">
+              <h2 class="text-lg font-black text-white">إدارة المراحل الست ورموز الانضمام</h2>
+              <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                ${SIX_GRADES.map((g) => {
+                  const selected = state.teacherSelectedGrade === g.label;
+                  const enabled = state.gradeEnabled[g.key] !== false;
+                  return `
+                    <div class="p-3 rounded-2xl border space-y-2 ${selected ? 'bg-cyan-500/15 border-cyan-400' : 'bg-slate-950 border-slate-800'}">
+                      <button type="button" onclick="state.teacherSelectedGrade='${g.label}';render();" class="w-full text-right text-xs font-black text-white cursor-pointer">${g.label}</button>
+                      <div class="flex items-center justify-between text-[11px]">
+                        <span class="text-amber-300 font-mono font-bold">${state.gradeCodes[g.key]}</span>
+                        <button type="button" onclick="state.gradeEnabled['${g.key}']=${!enabled};safeWrite(STORAGE_KEYS.gradeEnabled,state.gradeEnabled);render();" class="px-2 py-0.5 rounded-lg font-bold cursor-pointer ${enabled ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">
+                          ${enabled ? 'مفعل' : 'متوقف'}
+                        </button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <form onsubmit="addTeacherItem(event)" class="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 space-y-4">
+              <h3 class="text-base font-black text-white">إضافة محتوى جديد لمرحلة: <span class="text-cyan-300">${state.teacherSelectedGrade}</span></h3>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                ${[
+                  { k: 'book', l: 'كتاب / مذكرة' },
+                  { k: 'training', l: 'تدريب' },
+                  { k: 'exam', l: 'امتحان' },
+                  { k: 'evaluation', l: 'تقييم' }
+                ].map((c) => `
+                  <button type="button" onclick="state.newCategory='${c.k}';render();" class="py-2.5 rounded-xl text-xs font-black border cursor-pointer ${state.newCategory === c.k ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-slate-950 text-slate-300 border-slate-800'}">${c.l}</button>
+                `).join('')}
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <input id="new-title" type="text" placeholder="عنوان الكتاب أو التدريب أو الامتحان *" class="px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-xs md:text-sm text-white" />
+                <input id="new-url" type="text" placeholder="رابط ملف/كتاب/مراجعة (اختياري)" class="px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-xs md:text-sm text-white" />
+              </div>
+              <textarea id="new-desc" rows="2" placeholder="وصف مختصر أو تعليمات للطالب..." class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-xs md:text-sm text-white"></textarea>
+              ${state.newCategory !== 'book' ? `
+                <div class="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
+                  <p class="text-xs font-bold text-amber-300">إعداد سؤال تفاعلي للتلميذ:</p>
+                  <input id="new-q-prompt" type="text" placeholder="نص السؤال..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white" />
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <input id="new-opt-a" type="text" placeholder="الاختيار (أ)" class="px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white" />
+                    <input id="new-opt-b" type="text" placeholder="الاختيار (ب)" class="px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white" />
+                    <select id="new-correct" class="px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white">
+                      <option value="A">الإجابة الصحيحة: أ</option>
+                      <option value="B">الإجابة الصحيحة: ب</option>
+                    </select>
+                  </div>
+                </div>
+              ` : ''}
+              <button type="submit" class="px-6 py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-black text-xs cursor-pointer">
+                نشر المحتوى في المنصة
+              </button>
+            </form>
+
+            <div class="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 space-y-3">
+              <h3 class="text-base font-black text-white">تعديل الجملة الصباحية للمنصة</h3>
+              <textarea id="quote-input" rows="2" class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-800 text-xs md:text-sm text-white">${state.morningQuote}</textarea>
+              <button type="button" onclick="saveMorningQuote()" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer">
+                حفظ الجملة الصباحية
+              </button>
+            </div>
+
+            <div class="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 space-y-3">
+              <h3 class="text-base font-black text-white">العناصر المضافة لمرحلة ${state.teacherSelectedGrade} (${visibleItems.length})</h3>
+              ${visibleItems.length === 0 ? '<p class="text-xs text-slate-400">لا توجد عناصر مضافة لهذه المرحلة بعد.</p>' : `
+                <div class="space-y-2">
+                  ${visibleItems.map((it) => `
+                    <div class="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-950 border border-slate-800">
+                      <div>
+                        <p class="text-xs md:text-sm font-bold text-white">${it.title}</p>
+                        <p class="text-[11px] text-slate-400">${it.createdAt}</p>
+                      </div>
+                      <button type="button" onclick="deleteItem('${it.id}')" class="p-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 cursor-pointer">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                      </button>
+                    </div>
+                  `).join('')}
+                </div>
+              `}
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <header class="sticky top-0 z-40 bg-slate-950/90 backdrop-blur-xl border-b border-slate-800/80">
+          <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 flex items-center justify-center font-black">
+                <i data-lucide="flask-conical" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="font-black text-sm md:text-base text-white">منصة الأسطورة</span>
+                  <span class="hidden sm:inline-block px-2 py-0.5 rounded-lg bg-cyan-500/15 text-cyan-300 text-[10px] font-extrabold border border-cyan-500/25">العلوم المتكاملة</span>
+                </div>
+                <p class="text-[11px] text-slate-400">${user.name} • ${isTeacher ? 'مدرس' : user.stage}</p>
+              </div>
+            </div>
+
+            <nav class="hidden lg:flex items-center gap-1 bg-slate-900/90 p-1 rounded-2xl border border-slate-800">
+              ${tabs.map((t) => `
+                <button type="button" onclick="state.activeTab='${t.id}';render();" class="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${state.activeTab === t.id ? 'bg-amber-500 text-slate-950' : 'text-slate-300 hover:text-white'}">
+                  <i data-lucide="${t.icon}" class="w-3.5 h-3.5"></i>
+                  <span>${t.label}</span>
+                </button>
+              `).join('')}
+            </nav>
+
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="copyShareLink()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-amber-300 cursor-pointer">
+                <i data-lucide="share-2" class="w-4 h-4"></i>
+                <span class="hidden sm:inline">مشاركة</span>
+              </button>
+              <button type="button" onclick="logout()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-xs font-bold text-rose-300 cursor-pointer">
+                <i data-lucide="log-out" class="w-4 h-4"></i>
+                <span class="hidden sm:inline">خروج</span>
+              </button>
+              <button type="button" onclick="state.mobileMenuOpen=!state.mobileMenuOpen;render();" class="lg:hidden p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-200 cursor-pointer">
+                <i data-lucide="${state.mobileMenuOpen ? 'x' : 'menu'}" class="w-5 h-5"></i>
+              </button>
+            </div>
+          </div>
+
+          ${state.mobileMenuOpen ? `
+            <div class="lg:hidden border-t border-slate-800 bg-slate-900/95 px-4 py-3 grid grid-cols-2 sm:grid-cols-3 gap-2">
+              ${tabs.map((t) => `
+                <button type="button" onclick="state.activeTab='${t.id}';state.mobileMenuOpen=false;render();" class="flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold cursor-pointer ${state.activeTab === t.id ? 'bg-amber-500 text-slate-950' : 'bg-slate-950 text-slate-300 border border-slate-800'}">
+                  <i data-lucide="${t.icon}" class="w-4 h-4"></i>
+                  <span class="truncate">${t.label}</span>
+                </button>
+              `).join('')}
+            </div>
+          ` : ''}
+        </header>
+
+        <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6">
+          ${bodyHtml}
+        </main>
+      `;
+    }
+
+    function render() {
+      const root = document.getElementById('app');
+      if (!root) return;
+      if (!state.userProfile) {
+        root.innerHTML = renderAuth();
+      } else if (state.userProfile.role === 'student' && state.showPlanetIntro) {
+        root.innerHTML = renderPlanetIntro();
+      } else {
+        root.innerHTML = renderMainApp();
+      }
+      lucide.createIcons();
+    }
+
+    render();
+  </script>
+</body>
+</html>
